@@ -129,4 +129,28 @@ defmodule JWTTest do
 
     defp encode(value), do: Base.url_encode64(value, padding: false)
   end
+
+  test "verify/2 takes require and leeway" do
+    options = %{key: @hs256_key, require: [:exp], leeway: 30}
+
+    assert {:error, [exp: nil]} == JWT.verify(JWT.sign(%{}, options), options)
+
+    claims = %{"exp" => DateTime.to_unix(DateTime.utc_now()) - 10}
+    assert {:ok, claims} == JWT.verify(JWT.sign(claims, options), options)
+  end
+
+  test "verify/2 rejects other encodings of a valid token" do
+    options = %{key: @hs256_key}
+    jwt = JWT.sign(@claims, options)
+    assert {:ok, _} = JWT.verify(jwt, options)
+
+    # 32 bytes leave the last 2 bits of the signature unused
+    <<rest::binary-size(byte_size(jwt) - 1), last>> = jwt
+    alphabet = Enum.concat([?A..?Z, ?a..?z, ?0..?9, ~c"-_"])
+    same_bytes = Enum.at(alphabet, Enum.find_index(alphabet, &(&1 == last)) + 1)
+
+    for other <- [jwt <> "=", <<rest::binary, same_bytes>>] do
+      assert {:error, JWT.InvalidSignatureError} == JWT.verify(other, options)
+    end
+  end
 end

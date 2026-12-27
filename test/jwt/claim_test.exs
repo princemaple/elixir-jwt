@@ -65,4 +65,50 @@ defmodule JWT.ClaimTest do
       assert :ok == JWT.Claim.verify(claims, Map.delete(@default_options, claim))
     end
   end
+
+  describe "leeway" do
+    test "applies to exp, nbf and iat in both directions" do
+      for {claim, inside, outside} <- [{"exp", -20, -40}, {"nbf", 20, 40}, {"iat", 20, 40}] do
+        now = DateTime.to_unix(DateTime.utc_now())
+        inside = %{claim => now + inside}
+
+        assert {:error, _} = JWT.Claim.verify(inside, %{})
+        assert :ok == JWT.Claim.verify(inside, %{leeway: 30})
+        assert {:error, _} = JWT.Claim.verify(%{claim => now + outside}, %{leeway: 30})
+      end
+    end
+
+    test "raises when it is not a number of seconds" do
+      for leeway <- [-1, 1.5, "30", nil] do
+        assert_raise ArgumentError, ~r/:leeway/, fn ->
+          JWT.Claim.verify(%{"exp" => @after_now}, %{leeway: leeway})
+        end
+      end
+    end
+  end
+
+  describe "require" do
+    test "rejects claims that are missing or null" do
+      options = %{require: [:exp, :sub, :role]}
+
+      assert {:error, [exp: nil, sub: nil, role: nil]} == JWT.Claim.verify(%{}, options)
+
+      claims = %{"exp" => @after_now, "sub" => "joe", "role" => nil}
+      assert {:error, [role: nil]} == JWT.Claim.verify(claims, options)
+      assert :ok == JWT.Claim.verify(%{claims | "role" => "admin"}, options)
+    end
+
+    test "reports a claim once" do
+      assert {:error, [aud: nil]} == JWT.Claim.verify(%{}, %{aud: "me", require: [:aud]})
+      assert {:error, [exp: nil]} == JWT.Claim.verify(%{"exp" => nil}, %{require: [:exp]})
+    end
+
+    test "raises when it is not a list of atoms" do
+      for require <- [:exp, ["exp"], nil] do
+        assert_raise ArgumentError, ~r/:require/, fn ->
+          JWT.Claim.verify(%{}, %{require: require})
+        end
+      end
+    end
+  end
 end

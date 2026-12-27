@@ -17,9 +17,11 @@ defmodule JWT.Claim.Iat do
 
   `numeric_date` is the number of seconds from the Unix Epoch (1970-01-01T00:00:00Z UTC)
   until the specified UTC date/time; non-integer values may be used
+
+  The `:leeway` option is the number of seconds that clocks may differ
   """
-  def reject?(numeric_date, _) when is_number(numeric_date) do
-    numeric_date > DateTime.to_unix(DateTime.utc_now())
+  def reject?(numeric_date, options) when is_number(numeric_date) do
+    numeric_date - JWT.Claim.leeway(options) > DateTime.to_unix(DateTime.utc_now())
   end
 
   def reject?(_, _), do: true
