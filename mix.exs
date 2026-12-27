@@ -1,13 +1,13 @@
 defmodule Jwt.Mixfile do
   use Mix.Project
 
-  @version "1.4.2"
+  @version "2.0.0"
 
   def project do
     [
       app: :yajwt,
       version: @version,
-      elixir: "~> 1.13",
+      elixir: "~> 1.17",
       build_embedded: Mix.env() == :prod,
       start_permanent: Mix.env() == :prod,
       description: "Yet another JWT lib",
@@ -24,14 +24,12 @@ defmodule Jwt.Mixfile do
 
   def application do
     [
-      extra_applications: [:crypto, :logger, :public_key],
-      env: [json_library: Jason]
+      extra_applications: [:crypto, :logger, :public_key]
     ]
   end
 
   defp deps do
     [
-      {:jason, "~> 1.0"},
       {:ex_doc, ">= 0.0.0", only: :docs}
     ]
   end

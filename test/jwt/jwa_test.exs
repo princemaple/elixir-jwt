@@ -50,4 +50,11 @@ defmodule JWT.JwaTest do
   test "HS257 destructured_alg/1 raises", do: invalid_algorithm("HS257")
 
   test "HX256 destructured_alg/1 raises", do: invalid_algorithm("HX256")
+
+  test "destructured_alg/1 raises w anything around the algorithm",
+    do: invalid_algorithm("xHS256y")
+
+  test "destructured_alg/1 raises w a trailing newline", do: invalid_algorithm("HS256\n")
+
+  test "destructured_alg/1 raises w/o sha_bits", do: invalid_algorithm("HS")
 end

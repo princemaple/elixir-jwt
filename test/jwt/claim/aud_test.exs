@@ -50,4 +50,8 @@ defmodule JWT.Claim.AudTest do
   test "reject?/2 w options[:aud] an empty string" do
     assert Aud.reject?(@recipient, %{aud: ""})
   end
+
+  test "reject?/2 w :aud claim a list w nil w/o options[:aud]" do
+    assert Aud.reject?([nil], %{})
+  end
 end

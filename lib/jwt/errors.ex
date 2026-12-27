@@ -6,12 +6,16 @@ defmodule JWT.InvalidSignatureError do
   defexception message: "Invalid Signature"
 end
 
+defmodule JWT.UnsupportedCriticalHeaderError do
+  defexception message: "The 'crit' header parameter is not supported"
+end
+
 defmodule JWT.MissingKeyError do
   defexception message: "Key is required for all algorithms but 'none'"
 end
 
 defmodule JWT.DecodeError do
-  defexception message: "Failed to decode base64 string"
+  defexception message: "Failed to decode the token"
 end
 
 defmodule JWT.ClaimValidationError do

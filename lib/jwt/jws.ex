@@ -15,7 +15,7 @@ defmodule JWT.Jws do
       ...> JWT.Jws.sign(%{alg: "HS256"}, "payload", key)
       "eyJhbGciOiJIUzI1NiJ9.cGF5bG9hZA.uVTaOdyzp_f4mT_hfzU8LnCzdmlVC4t2itHDEYUZym4"
   """
-  @spec sign(map, binary, binary) :: binary
+  @spec sign(map, binary, binary | list) :: binary
   def sign(%{alg: alg} = header, payload, key) do
     data = signing_input(header, payload)
     "#{data}.#{do_sign(alg, key, data)}"
@@ -77,10 +77,11 @@ defmodule JWT.Jws do
       ...> JWT.Jws.verify(jws, "%%%%%", key)
       {:error, JWT.UnmatchedAlgorithmError}
   """
-  @spec verify(binary, binary, binary) :: {:ok, [binary]} | {:error, atom}
+  @spec verify(binary, binary, binary | list | nil) ::
+          {:ok, [binary]} | {:error, module}
   def verify(jws, algorithm, key) do
     with [header | _] = jws_parts <- String.split(jws, "."),
-         :ok <- validate_alg(header, algorithm),
+         :ok <- validate_header(header, algorithm),
          :ok <- verify_signature(jws_parts, algorithm, key) do
       {:ok, jws_parts}
     else
@@ -110,7 +111,7 @@ defmodule JWT.Jws do
       iex> jws = "eyJhb%%%%%%%%%%%%%%%.cGF5bG9hZA.uVTaOdyzp_f4mT_hfzU8LnCzdmlVC4t2itHDEYUZym4"
       ...> key = "gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr9C"
       ...> JWT.Jws.verify!(jws, "HS256", key)
-      ** (JWT.DecodeError) Failed to decode base64 string
+      ** (JWT.DecodeError) Failed to decode the token
 
       iex> jws = "eyJhbGciOiJIUzI1NiJ9.uVTaOdyzp_f4mT_hfzU8LnCzdmlVC4t2itHDEYUZym4"
       ...> key = nil
@@ -122,7 +123,7 @@ defmodule JWT.Jws do
       ...> JWT.Jws.verify!(jws, "%%%%%", key)
       ** (JWT.UnmatchedAlgorithmError) Algorithm not matching 'alg' header parameter
   """
-  @spec verify!(binary, binary, binary) :: [binary] | no_return
+  @spec verify!(binary, binary, binary | list | nil) :: [binary] | no_return
   def verify!(jws, algorithm, key) do
     case verify(jws, algorithm, key) do
       {:ok, jws_parts} ->
@@ -133,22 +134,28 @@ defmodule JWT.Jws do
     end
   end
 
-  defp validate_alg(header, algorithm) do
-    with {:ok, header} <- JWT.Coding.decode(header) do
-      if header["alg"] == algorithm, do: :ok, else: {:error, JWT.UnmatchedAlgorithmError}
+  defp validate_header(header, algorithm) do
+    case JWT.Coding.decode(header) do
+      # RFC 7515 section 4.1.11: a JWS must be rejected when it marks a header parameter as
+      # critical that the recipient does not support, and none are supported here
+      {:ok, %{"crit" => _}} -> {:error, JWT.UnsupportedCriticalHeaderError}
+      {:ok, %{"alg" => ^algorithm}} -> :ok
+      {:ok, _} -> {:error, JWT.UnmatchedAlgorithmError}
+      error -> error
     end
   end
 
-  defp verify_signature(_jws_parts, "none", _key), do: :ok
+  defp verify_signature([_header, _message, ""], "none", _key), do: :ok
+  defp verify_signature(_jws_parts, "none", _key), do: {:error, JWT.InvalidSignatureError}
   defp verify_signature(_jws_parts, _algorithm, nil), do: {:error, JWT.MissingKeyError}
 
   defp verify_signature([header, message, signature], algorithm, key) do
-    verified =
-      signature
-      |> Base.url_decode64!(padding: false)
-      |> Jwa.verify?(algorithm, key, "#{header}.#{message}")
-
-    if verified, do: :ok, else: {:error, JWT.InvalidSignatureError}
+    with {:ok, mac} <- Base.url_decode64(signature, padding: false),
+         true <- Jwa.verify?(mac, algorithm, key, "#{header}.#{message}") do
+      :ok
+    else
+      _ -> {:error, JWT.InvalidSignatureError}
+    end
   end
 
   defp verify_signature(_jws_parts, _algorithm, _key), do: {:error, JWT.InvalidSignatureError}

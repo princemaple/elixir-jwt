@@ -4,4 +4,41 @@ on: [push, pull_request]
 
 jobs:
   test:
-    uses: swoosh/actions/.github/workflows/test.yml@main
+    runs-on: ubuntu-latest
+
+    env:
+      MIX_ENV: test
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - elixir: '1.17'
+            otp: '27.x'
+          - elixir: '1.18'
+            otp: '27.x'
+          - elixir: '1.19'
+            otp: '28.x'
+          - elixir: '1.20'
+            otp: '29.x'
+            lint: lint
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - run: mix deps.get
+
+      - run: mix format --check-formatted
+        if: matrix.lint
+
+      - run: mix deps.unlock --check-unused
+        if: matrix.lint
+
+      - run: mix compile --warnings-as-errors
+
+      - run: mix test

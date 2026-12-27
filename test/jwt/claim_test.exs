@@ -4,8 +4,8 @@ defmodule JWT.ClaimTest do
   doctest JWT.Claim
 
   @now DateTime.to_unix(DateTime.utc_now())
-  @after_now @now + 5
-  @before_now @now - 5
+  @after_now @now + 3600
+  @before_now @now - 3600
 
   test "verify/2 w rejected_claims" do
     claims = %{"exp" => @before_now}
@@ -56,5 +56,13 @@ defmodule JWT.ClaimTest do
     result_len = length(result)
     expected_len = length(Enum.into(@invalid_claims, []))
     assert expected_len == result_len
+  end
+
+  test "verify/2 rejects a missing claim that the options expect" do
+    for claim <- [:aud, :iss, :jti] do
+      claims = Map.delete(@default_claims, to_string(claim))
+      assert {:error, [{claim, nil}]} == JWT.Claim.verify(claims, @default_options)
+      assert :ok == JWT.Claim.verify(claims, Map.delete(@default_options, claim))
+    end
   end
 end

@@ -11,10 +11,36 @@ defmodule JWT.Algorithm.EcdsaTest do
   @signing_input_0 "{\"iss\":\"joe\",\"exp\":1300819380,\"http://example.com/is_root\":true}"
   @signing_input_1 "{\"iss\":\"mike\",\"exp\":1300819380,\"http://example.com/is_root\":false}"
 
-  test "ES256 sign/3 returns a mac (der encoded) w a byte_size > 68" do
-    {_, private_key} = @key_pair_256k1
-    mac = Ecdsa.sign(:sha256, private_key, @signing_input_0)
-    assert byte_size(mac) > 68
+  # R and S vary in size, so a missing padding shows up in some signatures only
+  for {sha_bits, size, count} <- [{:sha256, 64, 600}, {:sha384, 96, 50}, {:sha512, 132, 50}] do
+    test "sign/3 w #{sha_bits} returns a mac that is always #{size} bytes" do
+      {public_key, private_key} = EcdsaUtil.key_pair(unquote(sha_bits))
+
+      for i <- 1..unquote(count) do
+        mac = Ecdsa.sign(unquote(sha_bits), private_key, "input-#{i}")
+        assert byte_size(mac) == unquote(size)
+        assert Ecdsa.verify?(mac, unquote(sha_bits), public_key, "input-#{i}")
+      end
+    end
+
+    test "verify?/4 w #{sha_bits} accepts a der encoded mac from older versions" do
+      sha_bits = unquote(sha_bits)
+      {public_key, private_key} = EcdsaUtil.key_pair(sha_bits)
+      key = [private_key, Ecdsa.curve(sha_bits)]
+      mac = :crypto.sign(:ecdsa, sha_bits, @signing_input_0, key)
+
+      assert Ecdsa.verify?(mac, sha_bits, public_key, @signing_input_0)
+      refute Ecdsa.verify?(mac, sha_bits, public_key, @signing_input_1)
+    end
+
+    test "verify?/4 w #{sha_bits} rejects malformed macs" do
+      {public_key, _} = EcdsaUtil.key_pair(unquote(sha_bits))
+      zeros = :binary.copy(<<0>>, unquote(size))
+
+      for mac <- ["", "short", zeros, :binary.copy(<<255>>, unquote(size)), zeros <> "x"] do
+        refute Ecdsa.verify?(mac, unquote(sha_bits), public_key, @signing_input_0)
+      end
+    end
   end
 
   defp detect_changed_input_or_mac(sha_bits) do

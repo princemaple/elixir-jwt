@@ -40,20 +40,7 @@ defmodule JWT.Algorithm.Hmac do
       true
   """
   def verify?(mac, sha_bits, shared_key, signing_input) when SHA.valid?(sha_bits) do
-    mac_match?(mac, sign(sha_bits, shared_key, signing_input))
+    expected = sign(sha_bits, shared_key, signing_input)
+    byte_size(mac) == byte_size(expected) and :crypto.hash_equals(mac, expected)
   end
-
-  # compares two strings for equality in constant-time to avoid timing attacks
-  defp mac_match?(expected, actual) do
-    byte_size(expected) == byte_size(actual) && arithmetic_compare(expected, actual) == 0
-  end
-
-  defp arithmetic_compare(left, right, acc \\ 0)
-
-  defp arithmetic_compare(<<x, left::binary>>, <<y, right::binary>>, acc) do
-    import Bitwise
-    arithmetic_compare(left, right, acc ||| bxor(x, y))
-  end
-
-  defp arithmetic_compare("", "", acc), do: acc
 end
