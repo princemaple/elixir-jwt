@@ -31,11 +31,35 @@ defmodule JWT.Coding do
   @doc "Decode a JSON object; anything else is an error"
   @spec decode(binary) :: {:ok, map} | {:error, JWT.DecodeError}
   def decode(binary) do
-    with {:ok, json} <- Base.url_decode64(binary, padding: false),
+    with {:ok, json} <- decode64(binary),
          {:ok, object} when is_map(object) <- from_json(json) do
       {:ok, object}
     else
       _ -> {:error, JWT.DecodeError}
+    end
+  end
+
+  @doc """
+  Decode base64url, accepting only the one encoding that RFC 7515 allows for a value
+
+  `Base` also accepts padding and unused bits that are set, so a token could be rewritten into
+  others that verify as well.
+
+  ## Example
+      iex> JWT.Coding.decode64("Zg")
+      {:ok, "f"}
+      iex> JWT.Coding.decode64("Zg==")
+      :error
+      iex> JWT.Coding.decode64("Zh")
+      :error
+  """
+  @spec decode64(binary) :: {:ok, binary} | :error
+  def decode64(binary) do
+    with {:ok, decoded} <- Base.url_decode64(binary, padding: false),
+         ^binary <- Base.url_encode64(decoded, padding: false) do
+      {:ok, decoded}
+    else
+      _ -> :error
     end
   end
 

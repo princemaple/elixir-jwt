@@ -150,7 +150,8 @@ defmodule JWT.Jws do
   defp verify_signature(_jws_parts, _algorithm, nil), do: {:error, JWT.MissingKeyError}
 
   defp verify_signature([header, message, signature], algorithm, key) do
-    with {:ok, mac} <- Base.url_decode64(signature, padding: false),
+    with {:ok, _} <- JWT.Coding.decode64(message),
+         {:ok, mac} <- JWT.Coding.decode64(signature),
          true <- Jwa.verify?(mac, algorithm, key, "#{header}.#{message}") do
       :ok
     else

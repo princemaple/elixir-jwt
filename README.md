@@ -12,7 +12,7 @@ The package can be installed by adding `yajwt` to your list of dependencies in `
 
 ```elixir
 def deps do
-  [{:yajwt, "~> 2.0"}]
+  [{:yajwt, "~> 2.1"}]
 end
 ```
 
@@ -83,6 +83,10 @@ Returns a tuple, either:
 * **key** (required unless alg is "none")
 * **aud**, **iss**, **jti** (optional) the expected value of the claim; tokens with another value,
   or without the claim, are rejected
+* **require** (optional) a list of claims that must be present, such as `[:exp]`. Without it, a token
+  that has no **exp** never expires
+* **leeway** (optional, default: `0`) seconds that clocks may differ when **exp**, **nbf** and **iat**
+  are checked
 * **keys** (optional, default: `:strings`) `:atoms` or `:atoms!` (existing atoms only) to get atom keys
 
 Example
