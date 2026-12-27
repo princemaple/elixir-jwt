@@ -9,7 +9,7 @@ defmodule JWT.Jwa do
   alias JWT.Algorithm.Hmac
   alias JWT.Algorithm.Rsa
 
-  @algorithms ~r/(HS|RS|ES)(256|384|512)?/i
+  @algorithms ~r/\A(HS|RS|ES)(256|384|512)\z/i
 
   @doc """
   Return a Message Authentication Code (MAC) for a particular `algorithm`

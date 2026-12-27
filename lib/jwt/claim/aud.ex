@@ -17,6 +17,7 @@ defmodule JWT.Claim.Aud do
   Returns `true` or `false`
   """
   def reject?(aud, options) do
-    Map.get(options, :aud) not in List.wrap(aud)
+    recipient = Map.get(options, :aud)
+    is_nil(recipient) or recipient not in List.wrap(aud)
   end
 end

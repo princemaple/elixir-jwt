@@ -60,4 +60,31 @@ defmodule JWT.JwsTest do
     jws = Jws.unsecured_message(%{alg: "none"}, @payload)
     assert {:error, JWT.UnmatchedAlgorithmError} == Jws.verify(jws, "HS256", @hs256_key)
   end
+
+  # https://www.rfc-editor.org/rfc/rfc7515#appendix-A.3
+  test "verify/3 accepts the ES256 example of RFC 7515" do
+    jws =
+      "eyJhbGciOiJFUzI1NiJ9" <>
+        ".eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ" <>
+        ".DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
+
+    x = Base.url_decode64!("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", padding: false)
+    y = Base.url_decode64!("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0", padding: false)
+
+    assert {:ok, _} = Jws.verify(jws, "ES256", <<4, x::binary, y::binary>>)
+  end
+
+  test "verify/3 rejects a critical header parameter" do
+    jws = Jws.sign(%{alg: "HS256", crit: ["b64"], b64: false}, @payload, @hs256_key)
+
+    assert {:error, JWT.UnsupportedCriticalHeaderError} == Jws.verify(jws, "HS256", @hs256_key)
+  end
+
+  test "verify/3 w alg 'none' rejects a signature or missing parts" do
+    jws = Jws.unsecured_message(%{alg: "none"}, @payload)
+
+    for jws <- [jws <> "AAAA", String.trim_trailing(jws, "."), jws <> "."] do
+      assert {:error, JWT.InvalidSignatureError} == Jws.verify(jws, "none", nil)
+    end
+  end
 end

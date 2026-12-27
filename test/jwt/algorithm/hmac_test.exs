@@ -70,9 +70,16 @@ defmodule JWT.Algorithm.HmacTest do
     assert Hmac.verify?(mac, :sha256, key, "input")
 
     for bit <- 0..(bit_size(mac) - 1) do
-      <<before::bitstring-size(bit), flipped::1, rest::bitstring>> = mac
-      forged = <<before::bitstring, 1 - flipped::1, rest::bitstring>>
+      forged = :crypto.exor(mac, <<Integer.pow(2, bit)::256>>)
       refute Hmac.verify?(forged, :sha256, key, "input")
+    end
+  end
+
+  test "verify?/4 rejects a MAC of another size" do
+    mac = Hmac.sign(:sha256, @hs256_key, "input")
+
+    for other <- ["", binary_part(mac, 0, 31), mac <> <<0>>] do
+      refute Hmac.verify?(other, :sha256, @hs256_key, "input")
     end
   end
 end

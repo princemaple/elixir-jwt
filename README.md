@@ -12,9 +12,25 @@ The package can be installed by adding `yajwt` to your list of dependencies in `
 
 ```elixir
 def deps do
-  [{:yajwt, "~> 1.0"}]
+  [{:yajwt, "~> 2.0"}]
 end
 ```
+
+It needs Elixir 1.17 or later, and Erlang/OTP 27 or later.
+
+### Upgrading from 1.x
+
+* JSON is handled by Erlang's `:json` instead of Jason. Convert structs in claims to maps, apart
+  from dates and times.
+* `decode: [keys: :atoms]` is now `keys: :atoms`. In 1.x that option also turned off the
+  validation of claims.
+* When **aud**, **iss** or **jti** is given to `JWT.verify/2`, tokens without that claim are rejected.
+* ES256, ES384 and ES512 signatures have the format that RFC 7518 requires, so other libraries
+  accept them. Versions 1.x can't verify these, but 2.x still verifies those of 1.x: upgrade
+  the verifying side first.
+* Malformed tokens return an error instead of raising, and any that can't be decoded return
+  `JWT.DecodeError`.
+* Tokens with a `crit` header, and tokens for alg `"none"` that have a signature, are rejected.
 
 ## Usage
 
@@ -56,7 +72,8 @@ jwt = JWT.sign(%{foo: "bar"}, %{alg: "none"})
 
 Returns a tuple, either:
 * \{:ok, claims\}, a JWT claims set map, if the Message Authentication Code (MAC), or signature, is verified
-* \{:error, exception}, otherwise
+* \{:error, exception}, if the token is malformed or its signature is wrong
+* \{:error, rejected_claims\}, a keyword list, if registered claims are rejected
 
 `"jwt"` (required) is a JSON web token string
 
@@ -64,18 +81,22 @@ Returns a tuple, either:
 
 * **alg** (optional, default: `"HS256"`)
 * **key** (required unless alg is "none")
+* **aud**, **iss**, **jti** (optional) the expected value of the claim; tokens with another value,
+  or without the claim, are rejected
+* **keys** (optional, default: `:strings`) `:atoms` or `:atoms!` (existing atoms only) to get atom keys
 
 Example
 
 ```elixir
 
-secure_jwt_example = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFt.cGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+key = "gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr9C"
+secure_jwt_example = JWT.sign(%{foo: "bar"}, %{key: key})
 
 # verify with default algorithm, HMAC SHA256
-{:ok, claims} = JWT.verify(secure_jwt_example, %{key: "gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr9C"})
+{:ok, claims} = JWT.verify(secure_jwt_example, %{key: key})
 
 # Or with the bang version
-claims = JWT.verify!(secure_jwt_example, %{key: "gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr9C"})
+claims = JWT.verify!(secure_jwt_example, %{key: key})
 
 # verify with RSA SHA256 algorithm
 opts = %{
@@ -86,7 +107,7 @@ opts = %{
 {:ok, claims} = JWT.verify(jwt, opts)
 
 # unsecured token (algorithm is "none")
-unsecured_jwt_example = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFt."
+unsecured_jwt_example = JWT.sign(%{foo: "bar"}, %{alg: "none"})
 
 {:ok, claims} = JWT.verify(unsecured_jwt_example, %{alg: "none"})
 
@@ -109,7 +130,7 @@ none | No digital signature or MAC performed (unsecured)
 
 ### Registered claim names
 
-The following claims are supported. They are validated when the JWT is verified.
+The following claims are supported. All but **sub** are validated when the JWT is verified.
 * **iss** (Issuer)
 * **sub** (Subject)
 * **aud** (Audience)

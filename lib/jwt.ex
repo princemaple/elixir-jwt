@@ -21,15 +21,16 @@ defmodule JWT do
   ## Example
       iex> claims = %{iss: "joe", exp: 1300819380, "http://example.com/is_root": true}
       ...> key = "gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr9C"
-      ...> JWT.sign(claims, key: key)
-      "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJleHAiOjEzMDA4MTkzODAsImlzcyI6ImpvZSIsImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.3mT6HxSP5rGsHOuvCmFN25TXWTTzEi-HpEoeXlyfEYc"
+      ...> jwt = JWT.sign(claims, key: key)
+      ...> JWT.Jws.verify(jwt, "HS256", key) == {:ok, String.split(jwt, ".")}
+      true
 
   see http://tools.ietf.org/html/rfc7519#section-7.1
   """
   @spec sign(map, Keyword.t() | map) :: binary
   def sign(claims, options) when is_map(claims) do
     header = unify_header(options)
-    jws_message(header, Jason.encode!(claims), options[:key])
+    jws_message(header, JWT.Coding.to_json(claims), options[:key])
   end
 
   defp jws_message(%{alg: "none"} = header, payload, _key) do
@@ -73,32 +74,27 @@ defmodule JWT do
       {:ok, %{"name" => "joe", "datetime" => 1300819380, "http://example.com/is_root" => true}}
       iex> jwt ="eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJuYW1lIjoiam9lIiwiaHR0cDovL2V4YW1wbGUuY29tL2lzX3Jvb3QiOnRydWUsImRhdGV0aW1lIjoxMzAwODE5MzgwfQ.8CbXtOJ51MfPLlNTDpMMBHExFZGmqIC2c_hjuY0Dp24"
       ...> key = "gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr9C"
-      ...> JWT.verify(jwt, %{key: key, decode: [keys: :atoms]})
+      ...> JWT.verify(jwt, %{key: key, keys: :atoms})
       {:ok, %{datetime: 1300819380, "http://example.com/is_root": true, name: "joe"}}
 
   see http://tools.ietf.org/html/rfc7519#section-7.2
   """
-  @spec verify(binary, map) :: {:ok, map} | {:error, Keyword.t()}
+  @spec verify(binary, map) :: {:ok, map} | {:error, module | Keyword.t()}
   def verify(jwt, options) do
     with {:ok, [_, payload, _]} <- Jws.verify(jwt, algorithm(options), options[:key]),
-         {:ok, claims} <- JWT.Coding.decode(payload, options[:decode] || []),
+         {:ok, claims} <- JWT.Coding.decode(payload),
          :ok <- JWT.Claim.verify(claims, options) do
-      {:ok, claims}
-    else
-      {:error, reason} -> {:error, reason}
+      # Only after the claims are verified, as that looks them up by their string keys
+      {:ok, JWT.Coding.convert_keys(claims, options[:keys] || :strings)}
     end
   end
 
   @spec verify!(binary, map) :: map | no_return
   def verify!(jwt, options) do
-    [_, payload, _] = Jws.verify!(jwt, algorithm(options), options[:key])
-    claims = JWT.Coding.decode!(payload, options[:decode] || [])
-
-    with :ok <- JWT.Claim.verify(claims, options) do
-      claims
-    else
-      {:error, rejected_claims} ->
-        raise JWT.ClaimValidationError, claims: rejected_claims
+    case verify(jwt, options) do
+      {:ok, claims} -> claims
+      {:error, claims} when is_list(claims) -> raise JWT.ClaimValidationError, claims: claims
+      {:error, error} -> raise error
     end
   end
 

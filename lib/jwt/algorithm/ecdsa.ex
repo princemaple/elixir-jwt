@@ -7,25 +7,29 @@ defmodule JWT.Algorithm.Ecdsa do
 
   require JWT.Algorithm.SHA, as: SHA
 
-  # attr: {curve, der_byte_count_minimum_threshold}
+  # RFC 7518 fixes the size of R and S for each curve; the signature is both, joined
   @sha_bits_to_attr %{
-    sha256: {:secp256r1, 69},
-    sha384: {:secp384r1, 101},
-    sha512: {:secp521r1, 137}
+    sha256: {:secp256r1, 32},
+    sha384: {:secp384r1, 48},
+    sha512: {:secp521r1, 66}
   }
 
   @doc """
-  Return a der-encoded digital signature, or Message Authentication Code (MAC)
+  Return a digital signature, or Message Authentication Code (MAC), in the `R || S` format
+  that RFC 7518 requires
 
   ## Example
       iex> {_, private_key} = EcdsaUtil.key_pair
-      ...> der_encoded_mac = JWT.Algorithm.Ecdsa.sign(:sha256, private_key, "signing_input")
-      ...> byte_size(der_encoded_mac) > 69
-      true
+      ...> mac = JWT.Algorithm.Ecdsa.sign(:sha256, private_key, "signing_input")
+      ...> byte_size(mac)
+      64
   """
   def sign(sha_bits, private_key, signing_input) when SHA.valid?(sha_bits) do
-    mac = :crypto.sign(:ecdsa, sha_bits, signing_input, [private_key, curve(sha_bits)])
-    validate_signature_size(mac, sha_bits)
+    der = :crypto.sign(:ecdsa, sha_bits, signing_input, [private_key, curve(sha_bits)])
+    {:"ECDSA-Sig-Value", r, s} = :public_key.der_decode(:"ECDSA-Sig-Value", der)
+
+    bits = integer_size(sha_bits) * 8
+    <<r::size(bits), s::size(bits)>>
   end
 
   @doc "Named curve corresponding to sha_bits"
@@ -35,7 +39,9 @@ defmodule JWT.Algorithm.Ecdsa do
   end
 
   @doc """
-  Predicate to verify a der-encoded digital signature, or Message Authentication Code (MAC)
+  Predicate to verify a digital signature, or Message Authentication Code (MAC)
+
+  Der-encoded signatures are accepted too, as versions up to 1.4 created those.
 
   ## Example
       iex> {public_key, private_key} = JWT.Algorithm.EcdsaUtil.key_pair
@@ -44,18 +50,20 @@ defmodule JWT.Algorithm.Ecdsa do
       true
   """
   def verify?(mac, sha_bits, public_key, signing_input) when SHA.valid?(sha_bits) do
-    validate_signature_size(mac, sha_bits)
-    :crypto.verify(:ecdsa, sha_bits, signing_input, mac, [public_key, curve(sha_bits)])
+    der = to_der(mac, integer_size(sha_bits))
+    :crypto.verify(:ecdsa, sha_bits, signing_input, der, [public_key, curve(sha_bits)])
   end
 
-  # der encoding adds at least 6 bytes to the mac
-  defp validate_signature_size(der_encoded_mac, sha_bits) do
-    {_, der_byte_count_minimum_threshold} = @sha_bits_to_attr[sha_bits]
+  defp to_der(mac, size) when byte_size(mac) == 2 * size do
+    r = mac |> binary_part(0, size) |> :binary.decode_unsigned()
+    s = mac |> binary_part(size, size) |> :binary.decode_unsigned()
+    :public_key.der_encode(:"ECDSA-Sig-Value", {:"ECDSA-Sig-Value", r, s})
+  end
 
-    if byte_size(der_encoded_mac) < der_byte_count_minimum_threshold do
-      raise JWT.SecurityError, type: :ecdsa, message: "MAC too short"
-    end
+  defp to_der(der, _size), do: der
 
-    der_encoded_mac
+  defp integer_size(sha_bits) do
+    {_, integer_size} = @sha_bits_to_attr[sha_bits]
+    integer_size
   end
 end
