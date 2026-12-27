@@ -53,4 +53,26 @@ defmodule JWT.Algorithm.HmacTest do
     mac = Hmac.sign(:sha256, @hs256_key, @signing_input_0)
     assert byte_size(mac) == 32
   end
+
+  test "verify?/4 never accepts a MAC made with another key" do
+    right_key = String.duplicate("right-key-", 8)
+    wrong_key = String.duplicate("wrong-key-", 8)
+
+    for sha_bits <- [:sha256, :sha384, :sha512], i <- 1..3_000 do
+      mac = Hmac.sign(sha_bits, wrong_key, "input-#{i}")
+      refute Hmac.verify?(mac, sha_bits, right_key, "input-#{i}")
+    end
+  end
+
+  test "verify?/4 rejects a MAC with any single bit changed" do
+    key = String.duplicate("right-key-", 8)
+    mac = Hmac.sign(:sha256, key, "input")
+    assert Hmac.verify?(mac, :sha256, key, "input")
+
+    for bit <- 0..(bit_size(mac) - 1) do
+      <<before::bitstring-size(bit), flipped::1, rest::bitstring>> = mac
+      forged = <<before::bitstring, 1 - flipped::1, rest::bitstring>>
+      refute Hmac.verify?(forged, :sha256, key, "input")
+    end
+  end
 end
